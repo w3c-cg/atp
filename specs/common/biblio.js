@@ -33,10 +33,11 @@ window.atpBiblio = {
     href: "https://www.rfc-editor.org/rfc/rfc9964",
     publisher: "IETF",
   },
-  "DI-QUANTUM-SAFE": {
-    title: "Quantum-Safe Cryptosuites for Data Integrity",
-    href: "https://w3c.github.io/vc-di-pqc/",
-    publisher: "W3C (Final Community Group Report, 22 April 2026)",
+  "DI-QUANTUM-RESISTANT": {
+    title: "Quantum-Resistant Cryptosuites v1.0",
+    href: "https://www.w3.org/TR/vc-di-quantum-resistant-1.0/",
+    publisher: "W3C Verifiable Credentials Working Group (First Public Working Draft, 16 June 2026)",
+    date: "16 June 2026",
   },
   RFC5869: {
     title: "HMAC-based Extract-and-Expand Key Derivation Function (HKDF)",
