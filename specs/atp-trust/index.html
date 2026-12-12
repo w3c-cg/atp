@@ -324,10 +324,15 @@
           <code>application/atp-status-list-credential+jws</code> for a
           <code>BitstringStatusListCredential</code>. These are profile-defined
           type values, not claims that registered media types exist. The JWS
-          MUST omit an attached payload and MUST NOT contain a
-          <code>jwk</code> header parameter or any unrecognized critical
-          parameter. A verifier MUST reject a wrong or unsupported algorithm,
-          type, critical parameter, key identifier, or payload mode.
+          MUST omit an attached payload. It MUST NOT carry key material or key
+          references in its header: the <code>jwk</code>, <code>jku</code>,
+          <code>x5c</code> and <code>x5u</code> header parameters are
+          prohibited, as is any unrecognized <code>crit</code> entry. The
+          verifier MUST resolve the ML-DSA-65 key only from the <code>kid</code>,
+          through the issuer's DID Document, and MUST NOT fetch or use key
+          material from any other location the document names. A verifier MUST
+          reject a wrong or unsupported algorithm, type, critical parameter,
+          key identifier, key-material header parameter, or payload mode.
         </p>
         <p>
           The Data Integrity proof MUST use
@@ -341,9 +346,13 @@
           form (<code>kty: "AKP"</code>, <code>alg: "ML-DSA-65"</code>, and
           public <code>pub</code> member). Each key's RFC 7638 thumbprint MUST
           match the corresponding <code>e1_</code> or <code>pq1_</code>
-          fingerprint in the issuer's path-type <code>did:atp</code> DID. A
-          root-type <code>did:atp</code> without both fingerprints MUST NOT
-          issue credentials under this profile. Both verification methods MUST
+          fingerprint in the issuer's path-type <code>did:atp</code> DID. Under
+          this initial profile, only a path-type <code>did:atp</code> carrying
+          both fingerprints MAY act as issuer: a root-type
+          <code>did:atp</code>, and a pairwise identifier (one containing a
+          <code>p_</code> segment), MUST NOT issue credentials or status lists,
+          and a verifier MUST reject a credential or list naming one as
+          issuer. Both verification methods MUST
           be controlled by the issuer and referenced by its DID Document's
           <code>assertionMethod</code> relationship. A verifier MUST resolve the
           issuer DID and enforce those bindings and authorizations at
@@ -370,6 +379,22 @@
           profile claim.
         </p>
         <p>
+          Before deriving the unsecured credential, the verifier MUST parse the
+          secured document as I-JSON [[RFC7493]] and MUST reject it if any
+          object, at any depth, contains duplicate member names. Different JSON
+          parsers keep different copies of a duplicated member, so two
+          verifiers could otherwise evaluate different content under the same
+          signatures. An issuer MUST NOT produce duplicate member names.
+        </p>
+        <p>
+          The top-level <code>proof</code> member MUST be a single Data
+          Integrity proof object. A <code>proof</code> expressed as an array,
+          including a one-element array, MUST be rejected. This profile defines
+          no proof sets or proof chains; a second classical proof adds no
+          post-quantum protection and would make the set of proofs a verifier
+          checks depend on its proof-set handling.
+        </p>
+        <p>
           A Trust Credential issuer MUST be authorized for
           <code>issue</code> / <code>AtpTrustCredential</code> under
           <a href="#authorization-via-trqp">Issuer Authorization</a>. For this
@@ -383,6 +408,30 @@
           publication is out of scope until an explicit TRQP authorization
           profile defines a distinct status-publication permission.
         </p>
+        <p>
+          A valid hybrid signature shows who published a status list, not that
+          the list is current. An attacker who replays an older, genuinely
+          signed list can hide a later revocation or suspension. To bound this,
+          every <code>BitstringStatusListCredential</code> under this profile
+          MUST carry <code>validFrom</code> and <code>validUntil</code>, and a
+          verifier MUST treat a list whose <code>validUntil</code> has passed as
+          a status verification failure. A verifier that has accepted a list
+          for a given list <code>id</code> MUST record the greatest
+          <code>validFrom</code> it has accepted for that <code>id</code>, and
+          MUST reject a later-presented list for the same <code>id</code> whose
+          <code>validFrom</code> is earlier. A status verification failure
+          follows the fail-closed rule above.
+        </p>
+        <p class="ednote" title="Open questions on status-list freshness">
+          These rules narrow replay but do not prevent it: a list within its
+          validity window may still be older than the latest published one, a
+          verifier seeing a list for the first time has no high-water mark,
+          and two versions with the same <code>validFrom</code> are not
+          ordered. Still open for the group: a maximum list validity period,
+          how a high-water mark is persisted and protected against rollback,
+          and how equal-time conflicts are resolved. See the D2 disposition on
+          <a href="https://github.com/w3c-cg/atp/pull/6">PR #6</a>.
+        </p>
         <p class="note">
           Generic Bitstring Status List processors may verify only the Data
           Integrity <code>proof</code> and therefore accept a list without
@@ -391,6 +440,18 @@
           a missing, invalid, or unsupported required proof as a status
           verification failure. Existing experimental Ed25519 JWS fixtures do
           not demonstrate this native hybrid profile.
+        </p>
+        <p class="note" title="Required negative cases">
+          Conforming fixture sets for this profile MUST include, among their
+          failing cases: a classical-compromise case, in which the Data
+          Integrity proof is valid but the ML-DSA-65 JWS does not match the
+          unsecured credential; a stripped JWS; a Data Integrity proof created
+          before the JWS was attached; each prohibited header parameter
+          (<code>jwk</code>, <code>jku</code>, <code>x5c</code>,
+          <code>x5u</code>, unrecognized <code>crit</code>); root-type and
+          pairwise issuers; duplicate member names; an array-valued
+          <code>proof</code>; and an expired or older-than-recorded status
+          list.
         </p>
       </section>
       <section id="credential-securing-migration" class="informative">
@@ -696,6 +757,18 @@ Content-Type: application/json
         reporting, and endorser independence — exist to prevent a score from
         being driven by interaction volume alone.
       </p>
+      <p>
+        Under the <a href="#credential-securing">Hybrid Credential-Securing
+        Profile</a>, the Data Integrity proof configuration
+        (<code>created</code>, <code>proofPurpose</code>,
+        <code>verificationMethod</code> and any other proof option) is signed
+        only by Ed25519. A quantum-capable attacker who can forge Ed25519
+        signatures can therefore alter those fields without detection, while
+        the credential content stays protected by ML-DSA-65. An ATP verifier
+        MUST NOT base a trust or authorization decision on a proof-configuration
+        field alone; it MUST rely on the unsecured credential and on key
+        bindings it resolves independently from the issuer's DID Document.
+      </p>
 
       <section id="sybil-limitation">
         <h3>Limits of Sybil resistance on an open graph</h3>
@@ -761,6 +834,12 @@ Content-Type: application/json
           <code>BitstringStatusList</code> [[VC-BSL]] in
           <a href="#trust-credential">The ATP Trust Credential</a>
           (<a href="https://github.com/w3c-cg/atp/issues/3">issue #3</a>).
+          He also proposed the two-mechanism hybrid design adopted in the
+          <a href="#credential-securing">Hybrid Credential-Securing
+          Profile</a>, its JWS-before-proof ordering, the classical-compromise
+          control, the header key-material restrictions and the issuer-type
+          exclusions
+          (<a href="https://github.com/w3c-cg/atp/issues/12">issue #12</a>).
         </li>
         <li>
           <strong>Lars Kersten Kroehl</strong> (CryptoKRI GmbH) — identified the

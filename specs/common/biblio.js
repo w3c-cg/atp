@@ -54,6 +54,11 @@ window.atpBiblio = {
     href: "https://www.rfc-editor.org/rfc/rfc7638",
     publisher: "IETF",
   },
+  RFC7493: {
+    title: "The I-JSON Message Format",
+    href: "https://www.rfc-editor.org/rfc/rfc7493",
+    publisher: "IETF",
+  },
   RFC9421: {
     title: "HTTP Message Signatures",
     href: "https://www.rfc-editor.org/rfc/rfc9421",
