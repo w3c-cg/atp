@@ -235,7 +235,7 @@
         The <code>credentialSubject</code> MUST identify the agent
         (<code>id</code>) and MUST carry a <code>trustLevel</code>; it MAY carry
         a <code>trustScore</code> and an <code>evaluatedAt</code> timestamp. The
-        credential MUST carry an <code>expirationDate</code>.
+        credential MUST carry a <code>validUntil</code>.
       </p>
       <pre class="example" title="ATP Trust Credential (shape)">
 {
@@ -246,7 +246,7 @@
   "type": ["VerifiableCredential", "AtpTrustCredential"],
   "issuer": "did:atp:authority.example.com:e1_...:pq1_...",
   "validFrom": "2026-06-26T00:00:00Z",
-  "expirationDate": "2026-09-26T00:00:00Z",
+  "validUntil": "2026-09-26T00:00:00Z",
   "credentialSubject": {
     "id": "did:atp:agents.example.com:...",
     "trustLevel": "TRUSTED",
@@ -466,6 +466,43 @@
           hybrid verification with no classical-only fallback, and publish
           updated positive and negative interoperability fixtures before
           implementations migrate.
+        </p>
+      </section>
+      <section id="credential-securing-evidence" class="informative">
+        <h3>Implementation Evidence</h3>
+        <p>
+          On 10 December 2026, Paul Ashley (Anonyome Labs) reported an
+          independent verifier result for this profile at commit
+          <code>374122f</code>: all 32 defined fixture cases agreed on accept
+          or reject, and both positive cases verified cryptographically. Gap
+          probes G1 to G4 were reported, not scored.
+        </p>
+        <ul>
+          <li>Verifier: Python, written from this specification text without
+            reference to ATP Core code or its fixture harness; pyca/cryptography
+            for Ed25519 and ML-DSA-65; JCS, base58btc and bitstring decoding
+            implemented independently. <code>atp_pr15_verify.py</code>
+            SHA-256
+            <code>9d9596bfa3813ffde9e99b7171114e3811bf13f5d137aa392b4c0db4645c8064</code>.</li>
+          <li>Environments, identical results: macOS arm64, Python 3.9.6,
+            cryptography 51.0.1; and Linux x86_64, Python 3.13.18,
+            cryptography 50.0.1.</li>
+          <li>Fixtures: <code>agent-trust-protocol/atp-core</code> commit
+            <code>072a0ba</code>, directory checksum
+            <code>d34f52024b27da4b789b33f27c358a44c0eeda51cceef2ddcb0568f8e47e413b</code>.</li>
+          <li>Disclosure, as written by the contributor: the verifier was
+            written with AI assistance (Claude). Since some ATP commits are also
+            AI-assisted, it is independent in language, libraries and code, but
+            not necessarily in model.</li>
+          <li>Results file and verifier source:
+            <a href="https://github.com/w3c-cg/atp/issues/12#issuecomment-7603374048">issue
+            #12</a>.</li>
+        </ul>
+        <p>
+          That fixture set does not exercise suspension entries or DID Document
+          proofs. A fixture set with both <code>revocation</code> and
+          <code>suspension</code> entries is to be published and pinned
+          separately, so this result stays reproducible.
         </p>
       </section>
       <p>
