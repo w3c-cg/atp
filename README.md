@@ -9,12 +9,13 @@ agents.
 described by the [AI Agent Protocol Community Group](https://www.w3.org/community/agentprotocol/),
 modules currently marked as pending community contribution.
 
-> ⚠️ **Status: drafts for review — not yet adopted CG Reports.**
-> The four specifications below are **input documents** to the Community Group, shared here
-> so members can read and comment on them. They render with an **"Unofficial Draft"**
-> banner. They become Community Group Reports only if and when the group votes to adopt
-> them, at which point they will gain the formal W3C status, copyright, and IPR notices
-> required by the [CG report requirements](https://www.w3.org/community/reports/reqs/).
+> ⚠️ **Status: drafts for review — not adopted or final.**
+> The four specifications below are working drafts of the Community Group, shared here so
+> members can read and comment on them. They render with a **"Draft Community Group Report"**
+> banner, the label W3C uses for any draft in a registered Community Group. That label does
+> not mean the group has adopted the text: decisions are recorded in the issue tracker, and
+> a specification becomes a **Final** Community Group Report only if the group decides to
+> publish it as one, under the [CG report requirements](https://www.w3.org/community/reports/reqs/).
 
 ## Read the specifications
 
