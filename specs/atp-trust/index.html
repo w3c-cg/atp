@@ -349,8 +349,10 @@
           fingerprint in the issuer's path-type <code>did:atp</code> DID. Under
           this initial profile, only a path-type <code>did:atp</code> carrying
           both fingerprints MAY act as issuer: a root-type
-          <code>did:atp</code>, and a pairwise identifier (one containing a
-          <code>p_</code> segment), MUST NOT issue credentials or status lists,
+          <code>did:atp</code>, and a pairwise identifier (one whose path contains
+          a <a href="../did-atp/#pairwise-pseudonym">pseudonym segment</a>:
+          <code>p_</code> followed by exactly 32 lowercase hexadecimal
+          characters), MUST NOT issue credentials or status lists,
           and a verifier MUST reject a credential or list naming one as
           issuer. Both verification methods MUST
           be controlled by the issuer and referenced by its DID Document's
@@ -379,12 +381,17 @@
           profile claim.
         </p>
         <p>
-          Before deriving the unsecured credential, the verifier MUST parse the
-          secured document as I-JSON [[RFC7493]] and MUST reject it if any
-          object, at any depth, contains duplicate member names. Different JSON
+          A verifier MUST parse every JSON value it relies on under this profile
+          as I-JSON [[RFC7493]] and MUST reject the input if any object, at any
+          depth, contains duplicate member names. This applies to the secured
+          document before the unsecured credential is derived, to the JWS
+          protected header (where [[RFC7515]] otherwise permits a parser to use
+          the lexically last member), to the issuer's DID Document, and to
+          each status-list credential. Different JSON
           parsers keep different copies of a duplicated member, so two
           verifiers could otherwise evaluate different content under the same
-          signatures. An issuer MUST NOT produce duplicate member names.
+          signatures. An issuer MUST NOT produce duplicate member names in any of
+          these.
         </p>
         <p>
           The top-level <code>proof</code> member MUST be a single Data
@@ -419,15 +426,26 @@
           for a given list <code>id</code> MUST record the greatest
           <code>validFrom</code> it has accepted for that <code>id</code>, and
           MUST reject a later-presented list for the same <code>id</code> whose
-          <code>validFrom</code> is earlier. A status verification failure
-          follows the fail-closed rule above.
+          <code>validFrom</code> is earlier. The verifier MUST check that the
+          retrieved list's <code>id</code> equals the
+          <code>statusListCredential</code> value of the status entry being
+          checked; otherwise a different genuine, unexpired list from the same
+          issuer and purpose could be substituted. A list whose
+          <code>validFrom</code> is later than the verifier's current time plus
+          its configured clock-skew tolerance is a status verification failure
+          and MUST NOT update the recorded <code>validFrom</code>; otherwise a
+          single future-dated list would block every later genuine list. A
+          status verification failure follows the fail-closed rule above.
         </p>
         <p class="ednote" title="Open questions on status-list freshness">
           These rules narrow replay but do not prevent it: a list within its
           validity window may still be older than the latest published one, a
           verifier seeing a list for the first time has no high-water mark,
           and two versions with the same <code>validFrom</code> are not
-          ordered. Still open for the group: a maximum list validity period,
+          ordered. These rules are interim text pending the status-list freshness
+          decisions on <a href="https://github.com/w3c-cg/atp/pull/6">PR #6</a>.
+          Still open for the group: a maximum list validity period, the
+          clock-skew tolerance,
           how a high-water mark is persisted and protected against rollback,
           and how equal-time conflicts are resolved. See the D2 disposition on
           <a href="https://github.com/w3c-cg/atp/pull/6">PR #6</a>.
@@ -441,17 +459,19 @@
           verification failure. Existing experimental Ed25519 JWS fixtures do
           not demonstrate this native hybrid profile.
         </p>
-        <p class="note" title="Required negative cases">
-          Conforming fixture sets for this profile MUST include, among their
+        <p>
+          A conformance fixture set for this profile MUST include, among its
           failing cases: a classical-compromise case, in which the Data
           Integrity proof is valid but the ML-DSA-65 JWS does not match the
           unsecured credential; a stripped JWS; a Data Integrity proof created
           before the JWS was attached; each prohibited header parameter
           (<code>jwk</code>, <code>jku</code>, <code>x5c</code>,
           <code>x5u</code>, unrecognized <code>crit</code>); root-type and
-          pairwise issuers; duplicate member names; an array-valued
-          <code>proof</code>; and an expired or older-than-recorded status
-          list.
+          pairwise issuers; duplicate member names, including one in the JWS
+          protected header; an array-valued <code>proof</code>; an expired,
+          older-than-recorded or future-dated status list; and a status list
+          whose <code>id</code> does not match the entry's
+          <code>statusListCredential</code>.
         </p>
       </section>
       <section id="credential-securing-migration" class="informative">
@@ -499,8 +519,9 @@
             #12</a>.</li>
         </ul>
         <p>
-          That fixture set does not exercise suspension entries or DID Document
-          proofs. A fixture set with both <code>revocation</code> and
+          That fixture set predates the rules added for gaps G1, G3 and G4 (for
+          example, its status list carries no <code>validUntil</code>), and it
+          does not exercise suspension entries or DID Document proofs. A fixture set with both <code>revocation</code> and
           <code>suspension</code> entries is to be published and pinned
           separately, so this result stays reproducible.
         </p>
@@ -521,8 +542,9 @@
         normative default status mechanism. This reuses the
         <code>credentialStatus</code> extension point already defined by the
         VCDM v2.0 data model [[VC-DATA-MODEL]] in which the credential is
-        expressed, requiring no additional <code>@context</code>,
-        serialization, or proof model.
+        expressed, requiring no additional serialization or proof model. (The
+        <a href="#credential-securing">Hybrid Credential-Securing Profile</a>
+        adds one ATP context term for its signature attachment.)
       </p>
       <p>
         Because a trust level is time-decaying evidence rather than a permanent
@@ -873,9 +895,11 @@ Content-Type: application/json
           (<a href="https://github.com/w3c-cg/atp/issues/3">issue #3</a>).
           He also proposed the two-mechanism hybrid design adopted in the
           <a href="#credential-securing">Hybrid Credential-Securing
-          Profile</a>, its JWS-before-proof ordering, the classical-compromise
-          control, the header key-material restrictions and the issuer-type
-          exclusions
+          Profile</a>, the classical-compromise control, the header key-material
+          restrictions, the issuer-type exclusions and the status-list
+          substitution and future-dating rules, and noted that the
+          JWS-before-proof ordering makes stripping the post-quantum attachment
+          classically detectable
           (<a href="https://github.com/w3c-cg/atp/issues/12">issue #12</a>).
         </li>
         <li>
