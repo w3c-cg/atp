@@ -25,7 +25,7 @@
         carries two cryptographic bindings: a classical Ed25519 binding,
         identical to the one defined by <code>did:wba</code> [[DID-WBA]], and a
         post-quantum ML-DSA-65 binding [[ML-DSA]] expressed using the finalized
-        JOSE/COSE serialization for ML-DSA [[RFC9964]].
+        JWS serialization for ML-DSA [[RFC9964]].
       </p>
       <p>
         <code>did:atp</code> does not invent a new resolution or authentication
@@ -65,12 +65,12 @@
         Recommendations. The post-quantum portion is deliberately scoped to
         rest only on <strong>finalized</strong> standards: FIPS 204 [[ML-DSA]]
         and RFC 9964 [[RFC9964]]. It intentionally does <em>not</em> depend on a
-        W3C Data Integrity cryptosuite for the post-quantum proof: the finalized
-        W3C Quantum-Safe Cryptosuites CG Report [[DI-QUANTUM-SAFE]] defines
-        usable ML-DSA cryptosuites only at <strong>ML-DSA-44 (security category
-        2)</strong>, whereas did:atp targets <strong>ML-DSA-65 (category
-        3)</strong>. See
-        <a href="#pq-rationale">Why JOSE/COSE for the post-quantum path</a> and
+        W3C Data Integrity cryptosuite for the post-quantum proof: the W3C
+        Quantum-Resistant Cryptosuites v1.0 First Public Working Draft
+        [[DI-QUANTUM-RESISTANT]] defines ML-DSA cryptosuites only at
+        <strong>ML-DSA-44 (security category 2)</strong>, whereas did:atp
+        targets <strong>ML-DSA-65 (category 3)</strong>. See
+        <a href="#pq-rationale">Why JWS for the post-quantum path</a> and
         <a href="#reelevation">Re-Elevation Triggers</a>.
       </p>
     </section>
@@ -203,13 +203,13 @@ did:atp:agents.example.com:billing:e1_vW7u8CVMklXkz...:pq1_-MT7q-QasC380...
     </section>
 
     <section id="pq-rationale" class="informative">
-      <h2>Why JOSE/COSE for the post-quantum path</h2>
+      <h2>Why JWS for the post-quantum path</h2>
       <p>
         <code>did:wba</code> secures its DID Document with a W3C Data Integrity
         proof (<code>eddsa-jcs-2022</code>). The natural symmetry would be a Data
-        Integrity ML-DSA cryptosuite. The W3C Quantum-Safe Cryptosuites CG
-        Report [[DI-QUANTUM-SAFE]], finalized 22 April 2026, defines such
-        cryptosuites — but only at <strong>ML-DSA-44</strong>
+        Integrity ML-DSA cryptosuite. The W3C Quantum-Resistant Cryptosuites
+        v1.0 First Public Working Draft [[DI-QUANTUM-RESISTANT]], published 16 June
+        2026, defines such cryptosuites — but only at <strong>ML-DSA-44</strong>
         (<code>mldsa44-rdfc-2024</code> / <code>mldsa44-jcs-2024</code>),
         explicitly capping support at security category 2. It tabulates the
         ML-DSA-65 and ML-DSA-87 parameters for reference but defines
@@ -220,16 +220,22 @@ did:atp:agents.example.com:billing:e1_vW7u8CVMklXkz...:pq1_-MT7q-QasC380...
         a stronger post-quantum security margin. Using the W3C Data Integrity
         path would therefore require <em>downgrading</em> to ML-DSA-44. Instead,
         <code>did:atp</code> takes the post-quantum signature path through the
-        <strong>finalized</strong> JOSE/COSE serialization for ML-DSA-65
-        [[RFC9964]] (published 2026). This means:
+        <strong>finalized</strong> JWS serialization for ML-DSA-65
+        [[RFC9964]]. Its detached JWS is carried in the same top-level
+        <code>atp:hybridSignature</code> property used by ATP Trust Credentials
+        and status-list credentials. The ATP JSON-LD context maps
+        <code>atp</code> to <code>https://w3id.org/atp#</code>. This means:
       </p>
       <ul>
         <li>
           The classical binding is verified via did:wba's Data Integrity proof;
         </li>
         <li>
-          The post-quantum binding is verified via an ML-DSA-65 JOSE/COSE
-          signature over the same DID Document.
+          The post-quantum binding is verified via an ML-DSA-65 detached JWS
+          over the unsecured DID Document: the document with exactly its
+          top-level <code>proof</code> and
+          <code>atp:hybridSignature</code> members removed, canonicalized with
+          RFC 8785 JCS, and encoded as the unencoded JWS payload under RFC 7797.
         </li>
       </ul>
       <p>
@@ -256,10 +262,19 @@ did:atp:agents.example.com:billing:e1_vW7u8CVMklXkz...:pq1_-MT7q-QasC380...
           <code>authentication</code>.
         </li>
         <li>
-          A post-quantum integrity signature over the DID Document, produced
-          with the ML-DSA-65 key and serialized per [[RFC9964]], in addition to
-          the <code>eddsa-jcs-2022</code> Data Integrity proof required by
-          <code>did:wba</code>.
+          A detached ML-DSA-65 compact JWS in the top-level
+          <code>atp:hybridSignature</code> property, with protected
+          <code>alg: "ML-DSA-65"</code>, <code>b64: false</code>,
+          <code>crit: ["b64"]</code>, an issuer-key <code>kid</code>, and
+          <code>typ: "application/atp-did-document+jws"</code>. It MUST NOT
+          carry an attached payload or a <code>jwk</code> header parameter.
+          The payload is the RFC 8785 JCS UTF-8 serialization of the DID
+          Document with exactly <code>proof</code> and
+          <code>atp:hybridSignature</code> removed. It MUST be attached before
+          the <code>eddsa-jcs-2022</code> Data Integrity proof is created, so
+          that proof covers the attached JWS. The two mechanisms therefore
+          protect the same unsecured DID Document but do not sign identical
+          byte strings.
         </li>
       </ul>
       <p class="example">
@@ -288,8 +303,9 @@ did:atp:agents.example.com:billing:e1_vW7u8CVMklXkz...:pq1_-MT7q-QasC380...
           steps for the <code>e1_</code> segment (including the
           <code>eddsa-jcs-2022</code> proof), then additionally (a) recompute the
           <code>pq1_</code> thumbprint from the <code>AKP</code> JWK and confirm
-          it matches the path, and (b) verify the ML-DSA-65 [[RFC9964]] signature
-          over the document. Resolution MUST fail if <em>either</em> the
+          it matches the path, and (b) verify the detached ML-DSA-65
+          [[RFC9964]] JWS over the unsecured DID Document. Resolution MUST fail
+          if <em>either</em> the
           classical or the post-quantum binding fails to verify.
         </li>
         <li>
@@ -463,18 +479,19 @@ pairwise-seg  = "p_" lowerhex(pseudonym)
     <section id="reelevation" class="informative">
       <h2>Re-Elevation Triggers</h2>
       <p>
-        The post-quantum path SHOULD migrate from the JOSE/COSE proof to a W3C
+        The post-quantum path SHOULD migrate from the JWS proof to a W3C
         Data Integrity proof (restoring single-mechanism symmetry with
         <code>did:wba</code>) when <strong>both</strong> of the following hold:
       </p>
       <ol>
         <li>
-          The W3C Quantum-Safe Cryptosuites work [[DI-QUANTUM-SAFE]] defines a
+          The W3C Quantum-Resistant Cryptosuites work
+          [[DI-QUANTUM-RESISTANT]] defines a
           usable Data Integrity cryptosuite at <strong>ML-DSA-65 (category
           3)</strong> — e.g. an <code>mldsa65-jcs-*</code> /
-          <code>mldsa65-rdfc-*</code> identifier. As of its 22 April 2026 Final
-          Report, the defined ML-DSA cryptosuites stop at ML-DSA-44 (category
-          2); and
+          <code>mldsa65-rdfc-*</code> identifier. The 16 June 2026 First Public
+          Working Draft defines ML-DSA cryptosuites only at ML-DSA-44
+          (category 2); and
         </li>
         <li>
           A corresponding ML-DSA-65 Multikey / multicodec prefix is registered
@@ -483,7 +500,7 @@ pairwise-seg  = "p_" lowerhex(pseudonym)
         </li>
       </ol>
       <p>
-        Until both hold, the JOSE/COSE post-quantum path defined here is the
+        Until both hold, the JWS post-quantum path defined here is the
         normative mechanism for <code>did:atp</code>. Downgrading to ML-DSA-44
         solely to use the existing Data Integrity cryptosuite is NOT an
         acceptable substitute, as it lowers the post-quantum security category.
@@ -493,7 +510,7 @@ pairwise-seg  = "p_" lowerhex(pseudonym)
     <section id="open-items" class="informative">
       <h2>Open Items</h2>
       <ul>
-        <li>Canonical serialization choice for the post-quantum DID-Document signature (JWS vs. COSE) — to be fixed in the next draft.</li>
+        <li>Publish signed positive fixtures and one-defect controls for the shared detached-JWS attachment profile; independent interoperability results remain outstanding.</li>
         <li>Liaison sign-off with the AI Agent Protocol CG on the two-segment binding approach.</li>
         <li>Monitoring of the W3C quantum-safe cryptosuite work against the <a href="#reelevation">re-elevation triggers</a>.</li>
       </ul>

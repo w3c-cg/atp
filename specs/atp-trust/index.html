@@ -235,15 +235,18 @@
         The <code>credentialSubject</code> MUST identify the agent
         (<code>id</code>) and MUST carry a <code>trustLevel</code>; it MAY carry
         a <code>trustScore</code> and an <code>evaluatedAt</code> timestamp. The
-        credential MUST carry an <code>expirationDate</code>.
+        credential MUST carry a <code>validUntil</code>.
       </p>
       <pre class="example" title="ATP Trust Credential (shape)">
 {
-  "@context": ["https://www.w3.org/ns/credentials/v2"],
+  "@context": [
+    "https://www.w3.org/ns/credentials/v2",
+    { "atp": "https://w3id.org/atp#" }
+  ],
   "type": ["VerifiableCredential", "AtpTrustCredential"],
   "issuer": "did:atp:authority.example.com:e1_...:pq1_...",
   "validFrom": "2026-06-26T00:00:00Z",
-  "expirationDate": "2026-09-26T00:00:00Z",
+  "validUntil": "2026-09-26T00:00:00Z",
   "credentialSubject": {
     "id": "did:atp:agents.example.com:...",
     "trustLevel": "TRUSTED",
@@ -252,6 +255,277 @@
   }
 }
       </pre>
+      <section id="credential-securing" class="normative">
+        <h3>Hybrid Credential-Securing Profile</h3>
+        <p class="ednote" title="Proposed profile under Community Group review">
+          This profile supersedes the Data Integrity proof-set candidate proposed
+          in <a href="https://github.com/w3c-cg/atp/pull/6#issuecomment-6872712229">D1</a>.
+          It is a proposal for review, not recorded Community Group consensus.
+          The hybrid requirement specified here is for ATP Trust Credentials and
+          their status-list credentials; the existing <code>did:atp</code>
+          requirement applies to DID Documents.
+        </p>
+        <p>
+          An ATP Trust Credential and every
+          <code>BitstringStatusListCredential</code> used to verify it MUST use
+          both securing mechanisms in this profile: the W3C
+          <code>eddsa-jcs-2022</code> Data Integrity cryptosuite and an RFC 9964
+          [[RFC9964]] ML-DSA-65 JWS. No ML-DSA-65 Data Integrity cryptosuite is
+          specified or implied here. This choice follows the two-mechanism
+          <code>did:atp</code> design; the W3C
+          <a data-cite="DI-QUANTUM-RESISTANT">Quantum-Resistant Cryptosuites v1.0</a>
+          First Public Working Draft defines ML-DSA suites only at ML-DSA-44.
+          Using those suites instead would lower the post-quantum security
+          category, and an implementation MUST NOT do so as a substitute.
+        </p>
+        <p>
+          The JWS is carried as the top-level
+          <code>atp:hybridSignature</code> property, whose JSON-LD IRI is
+          <code>https://w3id.org/atp#hybridSignature</code>. The ATP context
+          MUST map the <code>atp</code> prefix to
+          <code>https://w3id.org/atp#</code>. This adds an ATP context term,
+          reversing the earlier no-additional-context choice described in
+          <a href="https://github.com/w3c-cg/atp/issues/3">issue #3</a>. The
+          document is serialized as JSON-LD (<code>application/ld+json</code>);
+          the attachment is a compact JWS with a detached, unencoded payload as
+          defined by RFC 7797 [[RFC7797]].
+        </p>
+        <p>
+          For either document type, the <dfn>unsecured credential</dfn> is the
+          JSON object obtained by removing exactly the top-level
+          <code>proof</code> and <code>atp:hybridSignature</code> members from
+          the secured document. No other member is removed or normalized away.
+          Its JWS payload is the UTF-8 bytes of RFC 8785 [[RFC8785]] JCS
+          canonicalization of that object. The issuer MUST create the detached
+          ML-DSA-65 JWS over those bytes, attach it, and then create the Data
+          Integrity proof. This order lets a generic
+          <code>eddsa-jcs-2022</code> verifier process the document normally:
+          its standard transformation removes <code>proof</code> but retains
+          and therefore classically protects the JWS attachment. The two
+          mechanisms consequently do not sign identical byte strings; their
+          equivalence is defined by this common unsecured credential.
+          Specifically, the Data Integrity proof's standard signing input
+          covers its canonical proof configuration and the transformed document
+          that retains the JWS. Thus the proof configuration (including
+          <code>proofPurpose</code>, <code>created</code>, and
+          <code>verificationMethod</code>) is protected classically only; ATP
+          decisions MUST rely on facts in the unsecured credential and the
+          independently verified key bindings, not on proof-configuration
+          fields alone.
+        </p>
+        <p>
+          The JWS protected header MUST contain exactly these members:
+          <code>"alg": "ML-DSA-65"</code>, <code>"b64": false</code>,
+          <code>"crit": ["b64"]</code>, <code>"kid"</code> identifying the
+          issuer's ML-DSA-65 verification method, and <code>"typ"</code>. The
+          <code>typ</code> MUST be
+          <code>application/atp-trust-credential+jws</code> for an
+          <code>AtpTrustCredential</code>, or
+          <code>application/atp-status-list-credential+jws</code> for a
+          <code>BitstringStatusListCredential</code>. These are profile-defined
+          type values, not claims that registered media types exist. The JWS
+          MUST omit an attached payload. It MUST NOT carry key material or key
+          references in its header: the <code>jwk</code>, <code>jku</code>,
+          <code>x5c</code> and <code>x5u</code> header parameters are
+          prohibited, as is any unrecognized <code>crit</code> entry. The
+          verifier MUST resolve the ML-DSA-65 key only from the <code>kid</code>,
+          through the issuer's DID Document, and MUST NOT fetch or use key
+          material from any other location the document names. A verifier MUST
+          reject a wrong or unsupported algorithm, type, critical parameter,
+          key identifier, key-material header parameter, or payload mode.
+        </p>
+        <p>
+          The Data Integrity proof MUST use
+          <code>cryptosuite: "eddsa-jcs-2022"</code> and
+          <code>proofPurpose: "assertionMethod"</code>. Its
+          <code>verificationMethod</code> MUST identify the issuer's Ed25519
+          assertion key. The Ed25519 public key MUST use the RFC 7638
+          [[RFC7638]] JWK thumbprint form for an OKP JWK with
+          <code>crv: "Ed25519"</code>, <code>kty: "OKP"</code>, and its public
+          <code>x</code> member. The ML-DSA-65 key MUST use the RFC 9964 AKP JWK
+          form (<code>kty: "AKP"</code>, <code>alg: "ML-DSA-65"</code>, and
+          public <code>pub</code> member). Each key's RFC 7638 thumbprint MUST
+          match the corresponding <code>e1_</code> or <code>pq1_</code>
+          fingerprint in the issuer's path-type <code>did:atp</code> DID. Under
+          this initial profile, only a path-type <code>did:atp</code> carrying
+          both fingerprints MAY act as issuer: a root-type
+          <code>did:atp</code>, and a pairwise identifier (one whose path contains
+          a <a href="../did-atp/#pairwise-pseudonym">pseudonym segment</a>:
+          <code>p_</code> followed by exactly 32 lowercase hexadecimal
+          characters), MUST NOT issue credentials or status lists,
+          and a verifier MUST reject a credential or list naming one as
+          issuer. Both verification methods MUST
+          be controlled by the issuer and referenced by its DID Document's
+          <code>assertionMethod</code> relationship. A verifier MUST resolve the
+          issuer DID and enforce those bindings and authorizations at
+          verification time; if a key has left <code>assertionMethod</code>,
+          credentials and lists secured by that key fail verification and need
+          reissuance under currently authorized keys. This credential-profile
+          requirement is distinct from the existing DID-method control
+          relationship; the corresponding <code>did:atp</code>
+          <code>assertionMethod</code> update is tracked separately.
+        </p>
+        <p>
+          An ATP verifier MUST independently derive the unsecured credential
+          and verify the detached JWS against its JCS bytes, and MUST verify
+          the Data Integrity proof using its standard transformation. It MUST
+          verify that both keys bind to the same issuer DID and that both
+          mechanisms protect the same unsecured credential. The JWS
+          <code>kid</code>, Data Integrity <code>verificationMethod</code>,
+          issuer, payload, type and status references MUST NOT be substituted
+          independently. A missing, invalid, mismatched, or unsupported required
+          component is a verification failure. The verifier MUST fail closed
+          and MUST NOT accept a classical-only credential or list, regardless
+          of any in-document property that purports to select a weaker profile.
+          The requirements arise from this ATP profile, not from an in-document
+          profile claim.
+        </p>
+        <p>
+          A verifier MUST parse every JSON value it relies on under this profile
+          as I-JSON [[RFC7493]] and MUST reject the input if any object, at any
+          depth, contains duplicate member names. This applies to the secured
+          document before the unsecured credential is derived, to the JWS
+          protected header (where [[RFC7515]] otherwise permits a parser to use
+          the lexically last member), to the issuer's DID Document, and to
+          each status-list credential. Different JSON
+          parsers keep different copies of a duplicated member, so two
+          verifiers could otherwise evaluate different content under the same
+          signatures. An issuer MUST NOT produce duplicate member names in any of
+          these.
+        </p>
+        <p>
+          The top-level <code>proof</code> member MUST be a single Data
+          Integrity proof object. A <code>proof</code> expressed as an array,
+          including a one-element array, MUST be rejected. This profile defines
+          no proof sets or proof chains; a second classical proof adds no
+          post-quantum protection and would make the set of proofs a verifier
+          checks depend on its proof-set handling.
+        </p>
+        <p>
+          A Trust Credential issuer MUST be authorized for
+          <code>issue</code> / <code>AtpTrustCredential</code> under
+          <a href="#authorization-via-trqp">Issuer Authorization</a>. For this
+          initial profile, a status-list credential MUST name the same issuer
+          DID as the Trust Credential, and both must pass the hybrid checks
+          above. Status-publication authority requires both (1) the valid
+          Trust Credential's <code>credentialStatus</code> references that list
+          and (2) the list is a valid, hybrid-secured credential from that same
+          issuer. Credential-issuance authorization alone does not grant
+          authority to publish lists for another issuer. Delegated status
+          publication is out of scope until an explicit TRQP authorization
+          profile defines a distinct status-publication permission.
+        </p>
+        <p>
+          A valid hybrid signature shows who published a status list, not that
+          the list is current. An attacker who replays an older, genuinely
+          signed list can hide a later revocation or suspension. To bound this,
+          every <code>BitstringStatusListCredential</code> under this profile
+          MUST carry <code>validFrom</code> and <code>validUntil</code>, and a
+          verifier MUST treat a list whose <code>validUntil</code> has passed as
+          a status verification failure. A verifier that has accepted a list
+          for a given list <code>id</code> MUST record the greatest
+          <code>validFrom</code> it has accepted for that <code>id</code>, and
+          MUST reject a later-presented list for the same <code>id</code> whose
+          <code>validFrom</code> is earlier. The verifier MUST check that the
+          retrieved list's <code>id</code> equals the
+          <code>statusListCredential</code> value of the status entry being
+          checked; otherwise a different genuine, unexpired list from the same
+          issuer and purpose could be substituted. A list whose
+          <code>validFrom</code> is later than the verifier's current time plus
+          its configured clock-skew tolerance is a status verification failure
+          and MUST NOT update the recorded <code>validFrom</code>; otherwise a
+          single future-dated list would block every later genuine list. A
+          status verification failure follows the fail-closed rule above.
+        </p>
+        <p class="ednote" title="Open questions on status-list freshness">
+          These rules narrow replay but do not prevent it: a list within its
+          validity window may still be older than the latest published one, a
+          verifier seeing a list for the first time has no high-water mark,
+          and two versions with the same <code>validFrom</code> are not
+          ordered. These rules are interim text pending the status-list freshness
+          decisions on <a href="https://github.com/w3c-cg/atp/pull/6">PR #6</a>.
+          Still open for the group: a maximum list validity period, the
+          clock-skew tolerance,
+          how a high-water mark is persisted and protected against rollback,
+          and how equal-time conflicts are resolved. See the D2 disposition on
+          <a href="https://github.com/w3c-cg/atp/pull/6">PR #6</a>.
+        </p>
+        <p class="note">
+          Generic Bitstring Status List processors may verify only the Data
+          Integrity <code>proof</code> and therefore accept a list without
+          checking this ATP JWS attachment. Such processing is not sufficient
+          for ATP: an ATP verifier MUST require both mechanisms and MUST treat
+          a missing, invalid, or unsupported required proof as a status
+          verification failure. Existing experimental Ed25519 JWS fixtures do
+          not demonstrate this native hybrid profile.
+        </p>
+        <p>
+          A conformance fixture set for this profile MUST include, among its
+          failing cases: a classical-compromise case, in which the Data
+          Integrity proof is valid but the ML-DSA-65 JWS does not match the
+          unsecured credential; a stripped JWS; a Data Integrity proof created
+          before the JWS was attached; each prohibited header parameter
+          (<code>jwk</code>, <code>jku</code>, <code>x5c</code>,
+          <code>x5u</code>, unrecognized <code>crit</code>); root-type and
+          pairwise issuers; duplicate member names, including one in the JWS
+          protected header; an array-valued <code>proof</code>; an expired,
+          older-than-recorded or future-dated status list; and a status list
+          whose <code>id</code> does not match the entry's
+          <code>statusListCredential</code>.
+        </p>
+      </section>
+      <section id="credential-securing-migration" class="informative">
+        <h3>Migration to a Future Data Integrity Suite</h3>
+        <p>
+          This profile MUST NOT be changed to use ML-DSA-44 merely because a
+          Data Integrity suite is available for that parameter set. A future
+          ATP profile MAY replace the ML-DSA-65 JWS only after a suitable
+          ML-DSA-65 Data Integrity cryptosuite is specified with a stable suite
+          identifier and complete canonicalization, signing-input, and key
+          encoding rules. That profile MUST version its changes, preserve
+          hybrid verification with no classical-only fallback, and publish
+          updated positive and negative interoperability fixtures before
+          implementations migrate.
+        </p>
+      </section>
+      <section id="credential-securing-evidence" class="informative">
+        <h3>Implementation Evidence</h3>
+        <p>
+          On 10 December 2026, Paul Ashley (Anonyome Labs) reported an
+          independent verifier result for this profile at commit
+          <code>374122f</code>: all 32 defined fixture cases agreed on accept
+          or reject, and both positive cases verified cryptographically. Gap
+          probes G1 to G4 were reported, not scored.
+        </p>
+        <ul>
+          <li>Verifier: Python, written from this specification text without
+            reference to ATP Core code or its fixture harness; pyca/cryptography
+            for Ed25519 and ML-DSA-65; JCS, base58btc and bitstring decoding
+            implemented independently. <code>atp_pr15_verify.py</code>
+            SHA-256
+            <code>9d9596bfa3813ffde9e99b7171114e3811bf13f5d137aa392b4c0db4645c8064</code>.</li>
+          <li>Environments, identical results: macOS arm64, Python 3.9.6,
+            cryptography 51.0.1; and Linux x86_64, Python 3.13.18,
+            cryptography 50.0.1.</li>
+          <li>Fixtures: <code>agent-trust-protocol/atp-core</code> commit
+            <code>072a0ba</code>, directory checksum
+            <code>d34f52024b27da4b789b33f27c358a44c0eeda51cceef2ddcb0568f8e47e413b</code>.</li>
+          <li>Disclosure, as written by the contributor: the verifier was
+            written with AI assistance (Claude). Since some ATP commits are also
+            AI-assisted, it is independent in language, libraries and code, but
+            not necessarily in model.</li>
+          <li>Results file and verifier source:
+            <a href="https://github.com/w3c-cg/atp/issues/12#issuecomment-7603374048">issue
+            #12</a>.</li>
+        </ul>
+        <p>
+          That fixture set predates the rules added for gaps G1, G3 and G4 (for
+          example, its status list carries no <code>validUntil</code>), and it
+          does not exercise suspension entries or DID Document proofs. A fixture set with both <code>revocation</code> and
+          <code>suspension</code> entries is to be published and pinned
+          separately, so this result stays reproducible.
+        </p>
+      </section>
       <p>
         A relying party that receives a <em>presented</em> ATP Trust Credential
         MUST cryptographically verify it (signature, expiry, revocation, schema)
@@ -268,8 +542,9 @@
         normative default status mechanism. This reuses the
         <code>credentialStatus</code> extension point already defined by the
         VCDM v2.0 data model [[VC-DATA-MODEL]] in which the credential is
-        expressed, requiring no additional <code>@context</code>,
-        serialization, or proof model.
+        expressed, requiring no additional serialization or proof model. (The
+        <a href="#credential-securing">Hybrid Credential-Securing Profile</a>
+        adds one ATP context term for its signature attachment.)
       </p>
       <p>
         Because a trust level is time-decaying evidence rather than a permanent
@@ -541,6 +816,18 @@ Content-Type: application/json
         reporting, and endorser independence — exist to prevent a score from
         being driven by interaction volume alone.
       </p>
+      <p>
+        Under the <a href="#credential-securing">Hybrid Credential-Securing
+        Profile</a>, the Data Integrity proof configuration
+        (<code>created</code>, <code>proofPurpose</code>,
+        <code>verificationMethod</code> and any other proof option) is signed
+        only by Ed25519. A quantum-capable attacker who can forge Ed25519
+        signatures can therefore alter those fields without detection, while
+        the credential content stays protected by ML-DSA-65. An ATP verifier
+        MUST NOT base a trust or authorization decision on a proof-configuration
+        field alone; it MUST rely on the unsecured credential and on key
+        bindings it resolves independently from the issuer's DID Document.
+      </p>
 
       <section id="sybil-limitation">
         <h3>Limits of Sybil resistance on an open graph</h3>
@@ -606,6 +893,14 @@ Content-Type: application/json
           <code>BitstringStatusList</code> [[VC-BSL]] in
           <a href="#trust-credential">The ATP Trust Credential</a>
           (<a href="https://github.com/w3c-cg/atp/issues/3">issue #3</a>).
+          He also proposed the two-mechanism hybrid design adopted in the
+          <a href="#credential-securing">Hybrid Credential-Securing
+          Profile</a>, the classical-compromise control, the header key-material
+          restrictions, the issuer-type exclusions and the status-list
+          substitution and future-dating rules, and noted that the
+          JWS-before-proof ordering makes stripping the post-quantum attachment
+          classically detectable
+          (<a href="https://github.com/w3c-cg/atp/issues/12">issue #12</a>).
         </li>
         <li>
           <strong>Lars Kersten Kroehl</strong> (CryptoKRI GmbH) — identified the
