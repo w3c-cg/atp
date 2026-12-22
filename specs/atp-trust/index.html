@@ -422,11 +422,15 @@
           every <code>BitstringStatusListCredential</code> under this profile
           MUST carry <code>validFrom</code> and <code>validUntil</code>, and a
           verifier MUST treat a list whose <code>validUntil</code> has passed as
-          a status verification failure. A verifier that has accepted a list
-          for a given list <code>id</code> MUST record the greatest
-          <code>validFrom</code> it has accepted for that <code>id</code>, and
-          MUST reject a later-presented list for the same <code>id</code> whose
-          <code>validFrom</code> is earlier. The verifier MUST check that the
+          a status verification failure. When a list passes every check in
+          this section, the verifier MUST record the greatest
+          <code>validFrom</code> it has accepted for that list's
+          <code>id</code>, and MUST reject a later-presented list for the same
+          <code>id</code> whose <code>validFrom</code> is earlier. This applies
+          to each list on its own, whether or not the credential that
+          referenced it is accepted: a genuine, current list shows what the
+          issuer has published, even when the credential, or its other status
+          list, then fails. The verifier MUST check that the
           retrieved list's <code>id</code> equals the
           <code>statusListCredential</code> value of the status entry being
           checked; otherwise a different genuine, unexpired list from the same
@@ -444,8 +448,10 @@
           and two versions with the same <code>validFrom</code> are not
           ordered. These rules are interim text pending the status-list freshness
           decisions on <a href="https://github.com/w3c-cg/atp/pull/6">PR #6</a>.
-          Still open for the group: a maximum list validity period, the
-          clock-skew tolerance,
+          Still open for the group: a maximum list validity period; a maximum
+          clock-skew tolerance, so that verifiers agree on lists dated near the
+          boundary (implementations so far use zero and five minutes, and the
+          v2 fixtures assume less than 24 hours);
           how a high-water mark is persisted and protected against rollback,
           and how equal-time conflicts are resolved. See the D2 disposition on
           <a href="https://github.com/w3c-cg/atp/pull/6">PR #6</a>.
@@ -521,10 +527,36 @@
         <p>
           That fixture set predates the rules added for gaps G1, G3 and G4 (for
           example, its status list carries no <code>validUntil</code>), and it
-          does not exercise suspension entries or DID Document proofs. A fixture set with both <code>revocation</code> and
-          <code>suspension</code> entries is to be published and pinned
-          separately, so this result stays reproducible.
+          does not exercise suspension entries or DID Document proofs. It stays
+          pinned, so this result stays reproducible.
         </p>
+        <p>
+          On 22 December 2026, Paul Ashley (Anonyome Labs) reported a second
+          independent result, against fixture set v2 built from this profile
+          at commit <code>9e961dc</code>: all 77 defined cases agreed on accept
+          or reject, including the two ACCEPT gap probes G1 and G2. Gap probe
+          G5 (a third status entry) was reported as REJECT, which this profile
+          now requires.
+        </p>
+        <ul>
+          <li>Verifier: <code>atp_pr15_verify_v2.py</code>, which extends the
+            first verifier with the rules at <code>9e961dc</code>; its
+            cryptographic core is unchanged. SHA-256
+            <code>3334b5959a3fd37e0463310b5583cec6988bbf5e8a3b5bfd36064d471e8903d4</code>.</li>
+          <li>Environments, identical results: macOS 27.3 arm64, Python 3.9.6,
+            cryptography 51.0.1; and Linux x86_64, Python 3.13.18,
+            cryptography 50.0.1.</li>
+          <li>Fixtures: <code>agent-trust-protocol/atp-core</code> commit
+            <code>9726deaa733d1a3770060d6132c09b75d0f09eec</code>, directory
+            tree <code>a227c553108fbbe0c4080f339ac5af00c454703c</code>, 83
+            files, listing digest
+            <code>6b34b0b199ef81c0a8532e5a23339c361c3bb9ec3ddad1cf6835ab4decfe0999</code>.</li>
+          <li>Independence and AI-assistance disclosure: as for the first
+            result.</li>
+          <li>Results file and verifier source:
+            <a href="https://github.com/w3c-cg/atp/issues/12">issue #12</a>,
+            comment of 22 December 2026.</li>
+        </ul>
       </section>
       <p>
         A relying party that receives a <em>presented</em> ATP Trust Credential
@@ -550,12 +582,19 @@
         Because a trust level is time-decaying evidence rather than a permanent
         fact, a credential needs to be both permanently withdrawable and
         temporarily withheld. <code>credentialStatus</code> MUST therefore be an
-        array containing:
+        array of exactly two entries:
       </p>
       <ul>
-        <li>exactly one entry with <code>statusPurpose: "revocation"</code>, and</li>
-        <li>exactly one entry with <code>statusPurpose: "suspension"</code>.</li>
+        <li>one entry with <code>statusPurpose: "revocation"</code>, and</li>
+        <li>one entry with <code>statusPurpose: "suspension"</code>.</li>
       </ul>
+      <p>
+        A verifier MUST reject a credential whose <code>credentialStatus</code>
+        holds any other entry, including one with another purpose that
+        [[VC-BSL]] allows, such as <code>refresh</code> or
+        <code>message</code>. A later version of this profile may admit other
+        purposes.
+      </p>
       <p>
         Each entry MUST conform to <code>BitstringStatusListEntry</code> and
         MUST carry <code>statusListIndex</code> and
