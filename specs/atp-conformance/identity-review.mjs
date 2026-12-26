@@ -62,6 +62,12 @@ const pairs = vectors.pairwiseIdentifiers.map(v => {
 for (const [i, left] of pairs.entries()) for (const right of pairs.slice(i+1))
   assert(left.parts.every((part,j)=>part!==right.parts[j]));
 for (const v of vectors.invalidIdentifiers) { assert(!syntax(v.value)); checks.push(v.description); }
+// A pairwise master secret must be hex and at least 32 bytes; the runner rejects
+// shorter secrets.
+const pairwiseInput = v => /^(?:[0-9a-f]{2})+$/.test(v.masterSecretHex ?? '') &&
+  Buffer.from(v.masterSecretHex,'hex').length >= 32;
+for (const v of vectors.pairwiseIdentifiers) assert(pairwiseInput(v), v.description);
+for (const v of vectors.invalidPairwiseInputs) { assert(!pairwiseInput(v)); checks.push(v.description); }
 const [a,b] = pairs;
 const challenge = Buffer.from('ATP fixture only: nonce=0001; audience=peer-a; action=read');
 const edProof = sign(null,challenge,a.ed);
