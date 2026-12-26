@@ -462,7 +462,10 @@
           Still open for the group: a maximum list validity period; a maximum
           clock-skew tolerance, so that verifiers agree on lists dated near the
           boundary (implementations so far use zero and five minutes, and the
-          v2 fixtures assume less than 24 hours);
+          v2 fixtures assume less than 24 hours; Paul Ashley proposes at most
+          five minutes, with verifiers free to use less, applied only to
+          <code>validFrom</code> and never to <code>validUntil</code> or any
+          cache-age budget);
           how a high-water mark is persisted and protected against rollback,
           and how equal-time conflicts are resolved. See the D2 disposition on
           <a href="https://github.com/w3c-cg/atp/pull/6">PR #6</a>.
@@ -620,14 +623,14 @@
         </p>
         <p>
           For a failure classified by [[VC-BSL]], a verifier MUST record the
-          applicable error type. An ATP-only structural failure outside the
-          status-list algorithm MUST be distinguishable from a retrieval or
-          verification failure. A verifier MAY record a finer diagnostic reason. Malformed status entry
+          applicable error type. ATP-only structural and freshness failures
+          outside the status-list algorithm MUST be distinguishable from
+          retrieval, verification and proof failures. A verifier MAY record a
+          finer diagnostic reason. Malformed status entry
           values, invalid encoded-list syntax and GZIP expansion failures use
           <code>MALFORMED_VALUE_ERROR</code>; encoding and decompression MAY
           remain separate diagnostic sub-reasons. A well-formed out-of-range
-          index uses <code>RANGE_ERROR</code>. ATP-only structural and freshness
-          failures MUST remain distinguishable from proof failures.
+          index uses <code>RANGE_ERROR</code>.
         </p>
         <p class="ednote">
           A bounded reuse policy for verified copies is proposed for review.
@@ -651,6 +654,15 @@
             verification requirements.</li>
         </ul>
         <p>
+          This design intentionally avoids per-credential status endpoints
+          (OCSP-style checks): because many credentials share one status list and
+          a relying party inspects it locally, the issuer does not learn
+          <em>which</em> credential, agent, or relying party is being checked.
+          This is consistent with <a href="../atp-privacy/">ATP Privacy-First
+          Interaction</a>, and is the main reason the group chose Bitstring
+          Status List in <a href="https://github.com/w3c-cg/atp/issues/3">issue #3</a>.
+        </p>
+        <p>
           Issuers and relying parties SHOULD use caching, content distribution,
           or holder-provided status-list credentials where consistent with
           their freshness policy, to avoid per-presentation callbacks to the
@@ -663,7 +675,9 @@
           section means verification under that profile.
         </p>
         <p class="ednote" title="Member dispositions: what remains open">
-          Paul Ashley's <a href="https://github.com/w3c-cg/atp/pull/11#issuecomment-6909300990">follow-up review</a>
+          Paul Ashley's <a href="https://github.com/w3c-cg/atp/pull/6#issuecomment-6903889365">original dispositions</a>,
+          where the D2 amendments started, and his
+          <a href="https://github.com/w3c-cg/atp/pull/11#issuecomment-6909300990">follow-up review</a>
           informed the securing profile, which now covers the signed bytes, key
           binding, same-issuer status publication, signed <code>validUntil</code>
           and a per-list <code>validFrom</code> high-water mark. Still open for
@@ -671,7 +685,10 @@
           a maximum validity duration; original receipt age without resets for
           directly retrieved copies, and age measured from signed
           <code>validFrom</code> for holder-delivered copies, which does not
-          prove publication time or latest status; failing closed when an issuer
+          prove publication time or latest status; treating the age of a
+          holder-delivered copy dated in the future but within the clock-skew
+          tolerance as zero (rejection beyond the tolerance is normative above);
+          failing closed when an issuer
           publishes different content for the same list ID and
           <code>validFrom</code>, with a content/digest comparison so that
           re-signing identical content is not mistaken for a conflict; and
